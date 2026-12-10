@@ -1,9 +1,16 @@
-const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-export const API_BASE_URL = configuredApiUrl
-  ? configuredApiUrl.replace(/\/$/, "")
-  : process.env.NODE_ENV === "development"
-    ? "http://localhost:8000"
-    : "";
+export function getApiBaseUrl(): string {
+  // On the server (Next.js SSR / Route Handlers), prefer the Vercel Services runtime binding
+  if (typeof window === "undefined" && process.env.BACKEND_URL) {
+    return process.env.BACKEND_URL.replace(/\/$/, "");
+  }
+  const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configuredApiUrl) {
+    return configuredApiUrl.replace(/\/$/, "");
+  }
+  return process.env.NODE_ENV === "development" ? "http://localhost:8000" : "";
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 export class ApiError extends Error {
   status: number;
