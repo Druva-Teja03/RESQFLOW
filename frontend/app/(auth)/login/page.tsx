@@ -21,18 +21,6 @@ interface DemoAccount {
   role: string;
 }
 
-const FALLBACK_DEMO_ACCOUNTS: DemoAccount[] = [
-  { email: "superadmin.demo@resqflow.org", full_name: "Hackathon Super Admin (Demo)", role: "SUPER_ADMIN" },
-  { email: "ops.manager@resqflow.org", full_name: "Aarav Sharma", role: "OPERATIONS_MANAGER" },
-  { email: "disaster.admin@resqflow.org", full_name: "Ananya Deshmukh", role: "DISASTER_ADMIN" },
-  { email: "logistics@resqflow.org", full_name: "Priya Nair", role: "LOGISTICS_MANAGER" },
-  { email: "inventory@resqflow.org", full_name: "Vikram Rao", role: "INVENTORY_MANAGER" },
-  { email: "coordinator@resqflow.org", full_name: "Meera Kulkarni", role: "RELIEF_COORDINATOR" },
-  { email: "supplier@resqflow.org", full_name: "Karthik Hegde", role: "SUPPLIER" },
-  { email: "driver@resqflow.org", full_name: "Ramesh Gowda", role: "DRIVER" },
-  { email: "viewer@resqflow.org", full_name: "Judge Demo Viewer", role: "VIEWER" },
-];
-
 function formatRoleLabel(role: string): string {
   if (role === "SUPER_ADMIN") return "Super Administrator";
   return role.replaceAll("_", " ");
@@ -58,12 +46,7 @@ export default function LoginPage() {
     retry: 1,
   });
 
-  const demoAccounts =
-    fetchedAccounts && fetchedAccounts.length > 0
-      ? fetchedAccounts
-      : demoError
-        ? FALLBACK_DEMO_ACCOUNTS
-        : [];
+  const demoAccounts = fetchedAccounts ?? [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,9 +160,10 @@ export default function LoginPage() {
           </p>
 
           {demoError && (
-            <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-[#D97706]">
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626]">
               <span>
-                Backend unreachable ({demoQueryError instanceof Error ? demoQueryError.message : "offline"}). Showing cached demo roles.
+                Unable to load demo accounts from backend (
+                {demoQueryError instanceof Error ? demoQueryError.message : "Backend unreachable"}).
               </span>
               <button
                 type="button"
