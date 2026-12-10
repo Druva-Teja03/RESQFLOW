@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
+import os
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -14,9 +15,14 @@ engine_kwargs = {
 }
 
 if settings.is_postgres:
-    engine_kwargs["pool_pre_ping"] = True
-    engine_kwargs["pool_size"] = 5
-    engine_kwargs["max_overflow"] = 10
+    engine_kwargs["connect_args"] = settings.postgres_connect_args
+    # Serverless (Vercel) + Supabase Transaction Pooler (PgBouncer) should use NullPool
+    if os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or settings.DB_POOL_MODE == "transaction":
+        engine_kwargs["poolclass"] = NullPool
+    else:
+        engine_kwargs["pool_pre_ping"] = True
+        engine_kwargs["pool_size"] = 5
+        engine_kwargs["max_overflow"] = 10
 else:
     engine_kwargs["poolclass"] = NullPool
 
@@ -36,7 +42,7 @@ _db_initialized = False
 async def ensure_db_initialized() -> None:
     """
     Idempotently initialize schema and deterministic demo seed data.
-    Ensures serverless cold starts (e.g., Vercel Python Functions) work even if ASGI lifespan is skipped.
+    Ensures serverless cold starts work safely without duplicate seed records.
     """
     global _db_initialized
     if _db_initialized:

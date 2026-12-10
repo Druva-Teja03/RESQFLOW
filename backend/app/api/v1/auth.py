@@ -171,11 +171,11 @@ async def get_me(current_user: User = Depends(get_current_user)) -> UserProfile:
 
 @router.get("/demo-accounts")
 async def list_demo_accounts(db: AsyncSession = Depends(get_db)) -> List[dict]:
-    """Return non-admin demo accounts for hackathon judge sign-in."""
+    """Return all 9 hackathon judge demo accounts (including dedicated demo SUPER_ADMIN)."""
     users = (
         await db.execute(
             select(User)
-            .where(User.is_demo.is_(True), User.role != RoleName.SUPER_ADMIN.value)
+            .where(User.is_demo.is_(True))
             .order_by(User.role)
         )
     ).scalars().all()
@@ -184,6 +184,7 @@ async def list_demo_accounts(db: AsyncSession = Depends(get_db)) -> List[dict]:
             "email": u.email,
             "full_name": u.full_name,
             "role": u.role,
+            "is_demo": u.is_demo,
         }
         for u in users
     ]
@@ -214,6 +215,12 @@ async def update_user_role(
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
 
+    if current_user.is_demo and not user.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo accounts cannot modify non-demo production accounts.",
+        )
+
     user.role = payload.role
     if payload.is_active is not None:
         user.is_active = payload.is_active
@@ -226,7 +233,7 @@ async def update_user_role(
         actor_id=current_user.id,
         actor_email=current_user.email,
         actor_role=current_user.role,
-        details={"new_role": payload.role},
+        details={"new_role": payload.role, "demo_admin_action": current_user.is_demo},
     )
     await db.commit()
     await db.refresh(user)

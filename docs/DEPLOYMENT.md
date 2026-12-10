@@ -1,30 +1,35 @@
-# RESQFLOW Unified Vercel Services Deployment Guide
+# RESQFLOW Production Deployment Guide (Vercel Services + Supabase PostgreSQL)
 
-RESQFLOW is configured as a **single-project polyglot monorepo** using **Vercel Services** (`vercel.json` at the repository root), with **zero mandatory external database** or paid API keys.
+RESQFLOW deploys as a **unified Vercel Services project** (`vercel.json` at repo root) connected to a **Supabase PostgreSQL + PostGIS** database.
 
-## How It Works
-- `vercel.json` registers:
-  - `frontend`: Next.js service (`root: "frontend/"`, `framework: "nextjs"`)
-  - `backend`: FastAPI service (`root: "backend/"`, `entrypoint: "main:app"`)
-- Public routing (`rewrites`):
-  - `/api/*` → routed to `backend` (FastAPI)
-  - `/(.*)` → routed to `frontend` (Next.js)
-- Because both services share the same domain, the frontend calls relative `/api/v1/*` URLs in production with **zero CORS issues**.
-- When `DATABASE_URL` is omitted, the FastAPI backend uses `/tmp/resqflow_demo.db` on Vercel and automatically initializes the schema + deterministic demo dataset on cold start.
+## 1. Supabase Database Setup
+1. Open your Supabase project → **SQL Editor** and run:
+   ```sql
+   CREATE EXTENSION IF NOT EXISTS postgis;
+   ```
+2. Go to **Project Settings → Database → Connection String** and copy the **Transaction Pooler** URI (port `6543`).
+3. Set `DATABASE_URL` locally in `backend/.env` (never commit `.env`):
+   ```env
+   DATABASE_URL=postgresql+asyncpg://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+   DB_SSL=true
+   DB_POOL_MODE=transaction
+   ```
+   *(SSL and `statement_cache_size=0` for PgBouncer transaction pooling are configured automatically in `app/core/config.py` and `app/db/session.py`.)*
 
-## Deploy in 1 Project on Vercel
-1. Push this repository to GitHub.
-2. In Vercel, click **Add New → Project** and import the repository (keep **Root Directory** as `./`, the repo root).
-3. **Environment Variables**: None are strictly required for the demo!
-   - Optional: `JWT_SECRET_KEY` (recommended for production)
-   - Optional: `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-2.5-flash` (falls back to deterministic `RULE_BASED` agents if omitted)
-   - Optional: `DATABASE_URL` (for external PostgreSQL if desired)
-4. Click **Deploy**.
-   - Frontend loads at `https://<your-project>.vercel.app/`
-   - Backend health check responds at `https://<your-project>.vercel.app/api/health`
+## 2. Run Migrations & Seed (After Setting `DATABASE_URL`)
+```bash
+cd backend
+alembic upgrade head
+python -m scripts.seed
+```
+`scripts/seed.py` is idempotent and will not create duplicate roles, demo accounts, or baseline depots if executed multiple times.
 
-## Local Development
-- Unified with Vercel CLI: `vercel dev`
-- Or separately:
-  - Backend: `cd backend && uvicorn main:app --reload --port 8000`
-  - Frontend: `cd frontend && npm run dev` (automatically targets `http://localhost:8000` in development mode when `NEXT_PUBLIC_API_URL` is unset).
+## 3. Deploy on Vercel (Single Unified Project)
+1. Import the GitHub repository in Vercel (Root Directory: `./`).
+2. Add Environment Variables in Vercel Project Settings:
+   - `DATABASE_URL`: Your Supabase Transaction Pooler URI
+   - `JWT_SECRET_KEY`: Strong random secret (32+ chars)
+   - `DB_SSL`: `true`
+   - `DB_POOL_MODE`: `transaction`
+   - *(Optional)* `GEMINI_API_KEY` & `GEMINI_MODEL=gemini-2.5-flash`
+3. Deploy. Vercel routes `/api/(.*)` to `backend/main.py` and `/(.*)` to `frontend/`.

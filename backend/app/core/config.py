@@ -1,6 +1,7 @@
 from functools import lru_cache
 import os
-from typing import List
+from typing import Any, Dict, List
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,8 +28,10 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = Field(
         default_factory=default_sqlite_url,
-        description="Optional SQLAlchemy async database URL; defaults to zero-config SQLite demo storage.",
+        description="PostgreSQL+PostGIS (Supabase) async URL, or SQLite fallback for local dev.",
     )
+    DB_SSL: bool = True
+    DB_POOL_MODE: str = "transaction"  # transaction (Supabase port 6543 / serverless) | session
 
     JWT_SECRET_KEY: str = "resqflow-demo-secret-key-change-in-production-min-32"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
@@ -54,9 +57,19 @@ class Settings(BaseSettings):
             return default_sqlite_url()
         v_str = str(v).strip()
         if v_str.startswith("postgres://"):
-            return v_str.replace("postgres://", "postgresql+asyncpg://", 1)
-        if v_str.startswith("postgresql://"):
-            return v_str.replace("postgresql://", "postgresql+asyncpg://", 1)
+            v_str = v_str.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif v_str.startswith("postgresql://"):
+            v_str = v_str.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+        # Strip asyncpg-incompatible query params (e.g. sslmode, pgbouncer)
+        if v_str.startswith("postgresql+asyncpg://"):
+            parsed = urlparse(v_str)
+            filtered_qs = [
+                (k, val)
+                for k, val in parse_qsl(parsed.query)
+                if k.lower() not in ("sslmode", "pgbouncer", "supa")
+            ]
+            v_str = urlunparse(parsed._replace(query=urlencode(filtered_qs)))
         return v_str
 
     @property
@@ -66,6 +79,18 @@ class Settings(BaseSettings):
     @property
     def is_postgres(self) -> bool:
         return self.DATABASE_URL.startswith("postgresql")
+
+    @property
+    def postgres_connect_args(self) -> Dict[str, Any]:
+        if not self.is_postgres:
+            return {}
+        args: Dict[str, Any] = {
+            # Required for Supabase PgBouncer transaction pooler (port 6543)
+            "statement_cache_size": 0,
+        }
+        if self.DB_SSL and "localhost" not in self.DATABASE_URL and "127.0.0.1" not in self.DATABASE_URL:
+            args["ssl"] = "require"
+        return args
 
     @property
     def gemini_configured(self) -> bool:

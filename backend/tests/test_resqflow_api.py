@@ -18,6 +18,42 @@ async def test_health_endpoint(client):
 
 
 @pytest.mark.asyncio
+async def test_all_nine_demo_accounts_including_super_admin(client):
+    from app.core.permissions import RoleName
+
+    # Verify all 9 roles exist in RoleName
+    assert len(list(RoleName)) == 9
+    assert RoleName.SUPER_ADMIN.value == "SUPER_ADMIN"
+
+    # Verify /demo-accounts returns all 9 accounts including dedicated demo SUPER_ADMIN
+    res = await client.get("/api/v1/auth/demo-accounts")
+    assert res.status_code == 200
+    accounts = res.json()
+    assert len(accounts) == 9
+    super_admins = [a for a in accounts if a["role"] == "SUPER_ADMIN"]
+    assert len(super_admins) == 1
+    assert super_admins[0]["email"] == "superadmin.demo@resqflow.org"
+    assert super_admins[0]["is_demo"] is True
+
+    # Verify every single one of the 9 demo accounts can log in with preserved role
+    for acc in accounts:
+        login_data = await _login(client, acc["email"])
+        assert login_data["user"]["email"] == acc["email"]
+        assert login_data["user"]["role"] == acc["role"]
+        assert len(login_data["user"]["permissions"]) > 0
+
+    # Verify Super Admin demo account can access user governance & audit logs
+    sa_login = await _login(client, "superadmin.demo@resqflow.org")
+    sa_headers = {"Authorization": f"Bearer {sa_login['access_token']}"}
+    users_res = await client.get("/api/v1/auth/users", headers=sa_headers)
+    assert users_res.status_code == 200
+    assert len(users_res.json()) >= 9
+
+    audit_res = await client.get("/api/v1/audit-logs", headers=sa_headers)
+    assert audit_res.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_auth_and_rbac_enforcement(client):
     # Invalid login
     bad = await client.post(

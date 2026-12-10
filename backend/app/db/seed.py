@@ -34,6 +34,7 @@ from app.models import (
 )
 
 DEMO_USERS = [
+    ("superadmin.demo@resqflow.org", "Hackathon Super Admin (Demo)", RoleName.SUPER_ADMIN.value, "ResQFlow2026!"),
     ("ops.manager@resqflow.org", "Aarav Sharma", RoleName.OPERATIONS_MANAGER.value, "ResQFlow2026!"),
     ("logistics@resqflow.org", "Priya Nair", RoleName.LOGISTICS_MANAGER.value, "ResQFlow2026!"),
     ("inventory@resqflow.org", "Vikram Rao", RoleName.INVENTORY_MANAGER.value, "ResQFlow2026!"),
