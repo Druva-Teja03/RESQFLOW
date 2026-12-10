@@ -1,5 +1,9 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+export const API_BASE_URL = configuredApiUrl
+  ? configuredApiUrl.replace(/\/$/, "")
+  : process.env.NODE_ENV === "development"
+    ? "http://localhost:8000"
+    : "";
 
 export class ApiError extends Error {
   status: number;

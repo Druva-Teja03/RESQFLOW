@@ -70,6 +70,7 @@ async def root() -> Dict[str, Any]:
 
 
 @app.get("/health", tags=["Health"])
+@app.get("/api/health", tags=["Health"])
 async def health_check() -> Dict[str, Any]:
     db_status = "ok"
     try:

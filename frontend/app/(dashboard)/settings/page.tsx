@@ -13,7 +13,7 @@ export default function SettingsPage() {
   const { data: health } = useQuery<any>({
     queryKey: ["system-health"],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/health`);
+      const res = await fetch(`${API_BASE_URL}/api/health`);
       return res.json();
     },
   });
