@@ -1,5 +1,5 @@
 import uuid
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,6 +14,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, GeoPoint, SourceTrackingMixin, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.inventory import InventoryItem
 
 
 class Supplier(Base, TimestampMixin, SourceTrackingMixin):

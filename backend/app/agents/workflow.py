@@ -169,14 +169,14 @@ async def execute_relief_workflow(
         ],
         "affected_locations": [
             {
-                "id": str(l.id),
-                "name": l.name,
-                "latitude": l.latitude,
-                "longitude": l.longitude,
-                "estimated_population": l.estimated_population,
-                "severity": l.severity,
+                "id": str(location.id),
+                "name": location.name,
+                "latitude": location.latitude,
+                "longitude": location.longitude,
+                "estimated_population": location.estimated_population,
+                "severity": location.severity,
             }
-            for l in locations
+            for location in locations
         ],
         "requests": [
             {
