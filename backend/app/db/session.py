@@ -1,9 +1,12 @@
+import asyncio
 from collections.abc import AsyncGenerator
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.db.base import Base
 
 engine_kwargs = {
     "echo": settings.DEBUG,
@@ -11,7 +14,6 @@ engine_kwargs = {
 }
 
 if settings.is_postgres:
-    # Supabase / Render free-tier friendly pooling
     engine_kwargs["pool_pre_ping"] = True
     engine_kwargs["pool_size"] = 5
     engine_kwargs["max_overflow"] = 10
@@ -27,8 +29,38 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+_init_lock = asyncio.Lock()
+_db_initialized = False
+
+
+async def ensure_db_initialized() -> None:
+    """
+    Idempotently initialize schema and deterministic demo seed data.
+    Ensures serverless cold starts (e.g., Vercel Python Functions) work even if ASGI lifespan is skipped.
+    """
+    global _db_initialized
+    if _db_initialized:
+        return
+
+    async with _init_lock:
+        if _db_initialized:
+            return
+        import app.models  # noqa: F401
+        from app.db.seed import seed_database
+
+        async with engine.begin() as conn:
+            if settings.is_postgres:
+                await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis;"))
+            await conn.run_sync(Base.metadata.create_all)
+
+        async with AsyncSessionLocal() as session:
+            await seed_database(session)
+
+        _db_initialized = True
+
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    await ensure_db_initialized()
     async with AsyncSessionLocal() as session:
         try:
             yield session

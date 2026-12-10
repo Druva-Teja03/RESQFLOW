@@ -1,8 +1,15 @@
 from functools import lru_cache
+import os
 from typing import List
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def default_sqlite_url() -> str:
+    if os.getenv("VERCEL") or os.getenv("VERCEL_ENV"):
+        return "sqlite+aiosqlite:////tmp/resqflow_demo.db"
+    return "sqlite+aiosqlite:///./resqflow_local.db"
 
 
 class Settings(BaseSettings):
@@ -19,18 +26,14 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = Field(
-        default="sqlite+aiosqlite:///./resqflow_local.db",
-        description="SQLAlchemy async database URL (PostgreSQL+PostGIS or SQLite)",
+        default_factory=default_sqlite_url,
+        description="Optional SQLAlchemy async database URL; defaults to zero-config SQLite demo storage.",
     )
 
-    SUPABASE_URL: str = ""
-    SUPABASE_ANON_KEY: str = ""
-    SUPABASE_SERVICE_ROLE_KEY: str = ""
-
-    JWT_SECRET_KEY: str = "resqflow-dev-secret-change-in-production-min-32-chars"
-    JWT_ALGORITHM: str = "HS256"
+    JWT_SECRET_KEY: str = "resqflow-demo-secret-key-change-in-production-min-32"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    JWT_ALGORITHM: str = "HS256"
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
@@ -44,19 +47,17 @@ class Settings(BaseSettings):
     SIMULATION_ENABLED: bool = True
     LOG_LEVEL: str = "INFO"
 
-    @field_validator("DATABASE_URL")
+    @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def validate_database_url(cls, v: str) -> str:
-        if not v or not v.strip():
-            raise ValueError(
-                "DATABASE_URL must be configured. Set it to a PostgreSQL or SQLite async URL."
-            )
-        # Normalize Render/Supabase postgres:// or postgresql:// to postgresql+asyncpg://
-        if v.startswith("postgres://"):
-            return v.replace("postgres://", "postgresql+asyncpg://", 1)
-        if v.startswith("postgresql://"):
-            return v.replace("postgresql://", "postgresql+asyncpg://", 1)
-        return v
+        if not v or not str(v).strip():
+            return default_sqlite_url()
+        v_str = str(v).strip()
+        if v_str.startswith("postgres://"):
+            return v_str.replace("postgres://", "postgresql+asyncpg://", 1)
+        if v_str.startswith("postgresql://"):
+            return v_str.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return v_str
 
     @property
     def cors_origins_list(self) -> List[str]:

@@ -10,13 +10,10 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from sqlalchemy import text
 
-import app.models  # noqa: F401 - register all SQLAlchemy models
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.logging import logger
-from app.db.base import Base
-from app.db.seed import seed_database
-from app.db.session import AsyncSessionLocal, engine
+from app.db.session import AsyncSessionLocal, engine, ensure_db_initialized
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -24,15 +21,8 @@ limiter = Limiter(key_func=get_remote_address)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info("Starting RESQFLOW backend...")
-    async with engine.begin() as conn:
-        if settings.is_postgres:
-            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis;"))
-        await conn.run_sync(Base.metadata.create_all)
-
-    async with AsyncSessionLocal() as db:
-        await seed_database(db)
-
-    logger.info("RESQFLOW database initialized and seeded.")
+    await ensure_db_initialized()
+    logger.info("RESQFLOW backend ready.")
     yield
     await engine.dispose()
     logger.info("RESQFLOW backend shutdown complete.")
@@ -53,6 +43,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,10 +59,21 @@ async def global_exception_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+@app.get("/", tags=["Health"])
+async def root() -> Dict[str, Any]:
+    return {
+        "service": settings.APP_NAME,
+        "status": "running",
+        "docs": "/docs",
+        "health": "/health",
+    }
+
+
 @app.get("/health", tags=["Health"])
 async def health_check() -> Dict[str, Any]:
     db_status = "ok"
     try:
+        await ensure_db_initialized()
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT 1"))
     except Exception as exc:
@@ -82,6 +84,7 @@ async def health_check() -> Dict[str, Any]:
         "status": "healthy" if db_status == "ok" else "degraded",
         "service": settings.APP_NAME,
         "environment": settings.APP_ENV,
+        "database_mode": "postgres" if settings.is_postgres else "zero_db_sqlite_demo",
         "database": db_status,
         "ai_provider": "gemini" if settings.gemini_configured else "rule_based_fallback",
         "weather_provider": settings.WEATHER_PROVIDER,
